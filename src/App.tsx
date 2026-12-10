@@ -15,7 +15,6 @@ import {
   registerWithUsernamePassword,
   restoreServerSession,
   sendEncryptedMessage,
-  signInWithGoogleFirebase,
   subscribeFirebaseChats,
   subscribeFirebaseMessages,
   subscribeFirebaseNotifications,
@@ -383,12 +382,6 @@ function CirrusWorkspace() {
     setTheme(loggedIn.settings.theme);
   }
 
-  async function handleGoogleLogin() {
-    const fbSession = await signInWithGoogleFirebase();
-    setSession(fbSession);
-    setTheme(fbSession.settings.theme);
-  }
-
   async function handleSignOut() {
     if (!session) return;
     await logoutSession(session.transport);
@@ -507,7 +500,6 @@ function CirrusWorkspace() {
         onToggleTheme={() => void handleToggleTheme()}
         onRegister={handleRegister}
         onLogin={handleLogin}
-        onGoogleLogin={handleGoogleLogin}
       />
     );
   }

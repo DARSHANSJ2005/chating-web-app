@@ -1,6 +1,4 @@
 import {
-  GoogleAuthProvider,
-  signInWithPopup,
   signOut as firebaseSignOut,
   createUserWithEmailAndPassword,
   signInWithEmailAndPassword,
@@ -113,7 +111,7 @@ function mapFirebaseAuthError(err: unknown): Error {
   switch (code) {
     case 'auth/operation-not-allowed':
       return new Error(
-        'Enable Email/Password sign-in in Firebase Console (Authentication → Sign-in method → Email/Password) to create username/password accounts on this host, or use Continue with Google below.'
+        'Enable Email/Password sign-in in Firebase Console (Authentication → Sign-in method → Email/Password) to use username/password accounts on this host.'
       );
     case 'auth/email-already-in-use':
       return new Error('That username is already registered. Try signing in instead.');
@@ -125,12 +123,6 @@ function mapFirebaseAuthError(err: unknown): Error {
       return new Error('Password must be at least 6 characters long.');
     case 'auth/too-many-requests':
       return new Error('Too many sign-in attempts. Please wait a moment and try again.');
-    case 'auth/unauthorized-domain':
-      return new Error(
-        `Add "${typeof window !== 'undefined' ? window.location.hostname : 'this domain'}" under Firebase Console → Authentication → Settings → Authorized domains.`
-      );
-    case 'auth/popup-closed-by-user':
-      return new Error('Sign-in window was closed before completing authentication.');
     default:
       return err instanceof Error ? err : new Error('Authentication failed.');
   }
@@ -421,16 +413,6 @@ export async function loadFirebaseSession(
     },
     privateKeyJwk,
   };
-}
-
-export async function signInWithGoogleFirebase(): Promise<AuthSession> {
-  try {
-    const provider = new GoogleAuthProvider();
-    const cred = await signInWithPopup(auth, provider);
-    return await loadFirebaseSession(cred.user.uid);
-  } catch (err) {
-    throw mapFirebaseAuthError(err);
-  }
 }
 
 export async function restoreServerSession(): Promise<AuthSession | null> {

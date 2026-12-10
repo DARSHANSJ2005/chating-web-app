@@ -1,6 +1,6 @@
 import { useState, type FormEvent } from 'react';
 import { motion } from 'motion/react';
-import { Lock, Eye, EyeOff, Sun, Moon, ShieldCheck, ArrowRight } from 'lucide-react';
+import { Lock, Eye, EyeOff, Sun, Moon, ArrowRight } from 'lucide-react';
 import type { ThemeMode } from '../types';
 import { validatePassword, validateUsername } from '../utils/messageLifecycle';
 
@@ -9,7 +9,6 @@ interface AuthScreenProps {
   onToggleTheme: () => void;
   onRegister: (params: { username: string; password: string; displayName: string }) => Promise<void>;
   onLogin: (params: { username: string; password: string }) => Promise<void>;
-  onGoogleLogin: () => Promise<void>;
 }
 
 export function AuthScreen({
@@ -17,7 +16,6 @@ export function AuthScreen({
   onToggleTheme,
   onRegister,
   onLogin,
-  onGoogleLogin,
 }: AuthScreenProps) {
   const [mode, setMode] = useState<'login' | 'register'>('login');
   const [username, setUsername] = useState('');
@@ -59,18 +57,6 @@ export function AuthScreen({
       }
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Unable to sign in. Please try again.');
-    } finally {
-      setSubmitting(false);
-    }
-  }
-
-  async function handleGoogle() {
-    setError(null);
-    setSubmitting(true);
-    try {
-      await onGoogleLogin();
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Google sign-in failed.');
     } finally {
       setSubmitting(false);
     }
@@ -302,22 +288,6 @@ export function AuthScreen({
               <ArrowRight className="w-4 h-4" />
             </button>
           </form>
-
-          <div className="relative flex items-center py-1">
-            <div className="flex-grow border-t border-sky-100 dark:border-slate-800" />
-            <span className="px-3 text-xs text-slate-500 dark:text-slate-400">or</span>
-            <div className="flex-grow border-t border-sky-100 dark:border-slate-800" />
-          </div>
-
-          <button
-            type="button"
-            onClick={handleGoogle}
-            disabled={submitting}
-            className="w-full min-h-[44px] px-4 py-2.5 rounded-xl border border-sky-200 dark:border-slate-700/80 bg-white dark:bg-[#0F1B2E] hover:bg-sky-50/70 dark:hover:bg-slate-800/80 text-slate-800 dark:text-slate-200 text-sm font-medium inline-flex items-center justify-center gap-2.5 transition-colors"
-          >
-            <ShieldCheck className="w-4 h-4 text-sky-500" />
-            <span>Continue with Google (Firebase Cloud)</span>
-          </button>
         </motion.div>
 
         <p className="text-xs text-slate-500 dark:text-slate-500 text-center lg:text-left">
