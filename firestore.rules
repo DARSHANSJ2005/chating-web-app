@@ -1,0 +1,245 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global Safety Net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidChatId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 260 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidUsername(name) {
+      return name is string && name.size() >= 3 && name.size() <= 32 && name.matches('^[a-z0-9_\\.]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isValidUserPublic(data) {
+      return data.keys().hasAll([
+        'uid', 'username', 'displayName', 'bio', 'avatarUrl',
+        'status', 'publicKeyJwk', 'discoverable', 'updatedAt'
+      ]) && data.keys().hasOnly([
+        'uid', 'username', 'displayName', 'bio', 'avatarUrl',
+        'status', 'publicKeyJwk', 'discoverable', 'updatedAt'
+      ]) &&
+      isValidId(data.uid) &&
+      isValidUsername(data.username) &&
+      data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 64 &&
+      data.bio is string && data.bio.size() <= 240 &&
+      data.avatarUrl is string && data.avatarUrl.size() <= 512 &&
+      data.status in ['available', 'busy', 'away'] &&
+      data.publicKeyJwk is string && data.publicKeyJwk.size() >= 20 && data.publicKeyJwk.size() <= 800 &&
+      data.discoverable is bool &&
+      data.updatedAt is timestamp;
+    }
+
+    function isValidUserPrivate(data) {
+      return data.keys().hasAll([
+        'uid', 'theme', 'notifyBrowser', 'notifySound', 'notifyPreview', 'updatedAt'
+      ]) && data.keys().hasOnly([
+        'uid', 'email', 'wrappedPrivateKey', 'theme', 'notifyBrowser',
+        'notifySound', 'notifyPreview', 'updatedAt'
+      ]) &&
+      isValidId(data.uid) &&
+      (!('email' in data) || (data.email is string && data.email.size() <= 254)) &&
+      (!('wrappedPrivateKey' in data) || (data.wrappedPrivateKey is string && data.wrappedPrivateKey.size() <= 2048)) &&
+      data.theme in ['light', 'dark'] &&
+      data.notifyBrowser is bool &&
+      data.notifySound is bool &&
+      data.notifyPreview is bool &&
+      data.updatedAt is timestamp;
+    }
+
+    function isValidUsernameClaim(data, username) {
+      return data.keys().hasAll(['uid', 'username', 'createdAt']) &&
+        data.keys().hasOnly(['uid', 'username', 'createdAt']) &&
+        isValidId(data.uid) &&
+        isValidUsername(data.username) &&
+        data.username == username &&
+        data.createdAt is timestamp;
+    }
+
+    function isValidChat(data, chatId) {
+      return data.keys().hasAll(['chatId', 'participantIds', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly([
+          'chatId', 'participantIds', 'lastMessageCipher',
+          'lastMessageIv', 'lastSenderId', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidChatId(data.chatId) &&
+        data.chatId == chatId &&
+        data.participantIds is list &&
+        data.participantIds.size() == 2 &&
+        isValidId(data.participantIds[0]) &&
+        isValidId(data.participantIds[1]) &&
+        data.participantIds[0] != data.participantIds[1] &&
+        (!('lastMessageCipher' in data) || (data.lastMessageCipher is string && data.lastMessageCipher.size() <= 2048)) &&
+        (!('lastMessageIv' in data) || (data.lastMessageIv is string && data.lastMessageIv.size() <= 128)) &&
+        (!('lastSenderId' in data) || isValidId(data.lastSenderId)) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidMessage(data) {
+      return data.keys().hasAll(['senderId', 'ciphertext', 'iv', 'autoEncryptAfterSec', 'createdAt']) &&
+        data.keys().hasOnly(['senderId', 'ciphertext', 'iv', 'autoEncryptAfterSec', 'createdAt']) &&
+        isValidId(data.senderId) &&
+        data.ciphertext is string && data.ciphertext.size() >= 1 && data.ciphertext.size() <= 8192 &&
+        data.iv is string && data.iv.size() >= 8 && data.iv.size() <= 128 &&
+        data.autoEncryptAfterSec is int && data.autoEncryptAfterSec >= 10 && data.autoEncryptAfterSec <= 3600 &&
+        data.createdAt is timestamp;
+    }
+
+    function isValidNotification(data, userId) {
+      return data.keys().hasAll([
+        'recipientId', 'senderId', 'senderName', 'chatId', 'kind', 'summary', 'read', 'createdAt'
+      ]) && data.keys().hasOnly([
+        'recipientId', 'senderId', 'senderName', 'chatId', 'kind', 'summary', 'read', 'createdAt'
+      ]) &&
+      isValidId(data.recipientId) &&
+      data.recipientId == userId &&
+      isValidId(data.senderId) &&
+      data.senderName is string && data.senderName.size() >= 1 && data.senderName.size() <= 64 &&
+      isValidChatId(data.chatId) &&
+      data.kind in ['message', 'security', 'system'] &&
+      data.summary is string && data.summary.size() >= 1 && data.summary.size() <= 200 &&
+      data.read is bool &&
+      data.createdAt is timestamp;
+    }
+
+    match /usersPublic/{userId} {
+      allow get: if isSignedIn() && isValidId(userId);
+      allow list: if isSignedIn() && existing().discoverable == true;
+      allow create: if isOwner(userId) &&
+        isValidId(userId) &&
+        isValidUserPublic(incoming()) &&
+        incoming().uid == request.auth.uid &&
+        incoming().updatedAt == request.time;
+      allow update: if isOwner(userId) &&
+        isValidId(userId) &&
+        isValidUserPublic(incoming()) &&
+        incoming().uid == existing().uid &&
+        incoming().username == existing().username &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'displayName', 'bio', 'avatarUrl', 'status', 'publicKeyJwk', 'discoverable', 'updatedAt'
+        ]);
+      allow delete: if false;
+    }
+
+    match /usersPrivate/{userId} {
+      allow get: if isOwner(userId) && isValidId(userId);
+      allow list: if false;
+      allow create: if isOwner(userId) &&
+        isValidId(userId) &&
+        isValidUserPrivate(incoming()) &&
+        incoming().uid == request.auth.uid &&
+        incoming().updatedAt == request.time;
+      allow update: if isOwner(userId) &&
+        isValidId(userId) &&
+        isValidUserPrivate(incoming()) &&
+        incoming().uid == existing().uid &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'email', 'wrappedPrivateKey', 'theme', 'notifyBrowser', 'notifySound', 'notifyPreview', 'updatedAt'
+        ]);
+      allow delete: if false;
+
+      match /notifications/{notificationId} {
+        allow get: if isOwner(userId) && isValidId(userId) && isValidId(notificationId);
+        allow list: if isOwner(userId) && isValidId(userId) && existing().recipientId == userId;
+        allow create: if isSignedIn() &&
+          isValidId(userId) &&
+          isValidId(notificationId) &&
+          isValidNotification(incoming(), userId) &&
+          (incoming().senderId == request.auth.uid || isOwner(userId)) &&
+          incoming().createdAt == request.time;
+        allow update: if isOwner(userId) &&
+          isValidId(userId) &&
+          isValidId(notificationId) &&
+          isValidNotification(incoming(), userId) &&
+          incoming().recipientId == existing().recipientId &&
+          incoming().senderId == existing().senderId &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['read']);
+        allow delete: if isOwner(userId) && isValidId(userId) && isValidId(notificationId);
+      }
+    }
+
+    match /usernames/{username} {
+      allow get: if isSignedIn() && isValidUsername(username);
+      allow list: if false;
+      allow create: if isSignedIn() &&
+        isValidUsername(username) &&
+        isValidUsernameClaim(incoming(), username) &&
+        incoming().uid == request.auth.uid &&
+        incoming().createdAt == request.time;
+      allow update, delete: if false;
+    }
+
+    match /chats/{chatId} {
+      allow get: if isSignedIn() && isValidChatId(chatId) && (request.auth.uid in existing().participantIds);
+      allow list: if isSignedIn() && (request.auth.uid in existing().participantIds);
+      allow create: if isSignedIn() &&
+        isValidChatId(chatId) &&
+        isValidChat(incoming(), chatId) &&
+        (request.auth.uid in incoming().participantIds) &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time &&
+        exists(/databases/$(database)/documents/usersPublic/$(incoming().participantIds[0])) &&
+        exists(/databases/$(database)/documents/usersPublic/$(incoming().participantIds[1]));
+      allow update: if isSignedIn() &&
+        isValidChatId(chatId) &&
+        (request.auth.uid in existing().participantIds) &&
+        isValidChat(incoming(), chatId) &&
+        incoming().chatId == existing().chatId &&
+        incoming().participantIds == existing().participantIds &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'lastMessageCipher', 'lastMessageIv', 'lastSenderId', 'updatedAt'
+        ]);
+      allow delete: if false;
+
+      match /messages/{messageId} {
+        allow get: if isSignedIn() &&
+          isValidChatId(chatId) &&
+          isValidId(messageId) &&
+          exists(/databases/$(database)/documents/chats/$(chatId)) &&
+          (request.auth.uid in get(/databases/$(database)/documents/chats/$(chatId)).data.participantIds);
+        allow list: if isSignedIn() &&
+          isValidChatId(chatId) &&
+          exists(/databases/$(database)/documents/chats/$(chatId)) &&
+          (request.auth.uid in get(/databases/$(database)/documents/chats/$(chatId)).data.participantIds);
+        allow create: if isSignedIn() &&
+          isValidChatId(chatId) &&
+          isValidId(messageId) &&
+          isValidMessage(incoming()) &&
+          incoming().senderId == request.auth.uid &&
+          incoming().createdAt == request.time &&
+          exists(/databases/$(database)/documents/chats/$(chatId)) &&
+          (request.auth.uid in get(/databases/$(database)/documents/chats/$(chatId)).data.participantIds);
+        allow update, delete: if false;
+      }
+    }
+  }
+}

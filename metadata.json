@@ -1,0 +1,6 @@
+{
+  "name": "Cirrus",
+  "description": "End-to-end encrypted real-time messaging with automatic 1-minute temporary encryption, hold-to-reveal privacy, user profiles, dark mode, and full notifications.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
