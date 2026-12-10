@@ -75,7 +75,8 @@ export function ChatThread({
             Select a conversation
           </h2>
           <p className="text-sm text-slate-600 dark:text-slate-400">
-            All chats are end-to-end encrypted and automatically seal messages 1 minute after delivery.
+            All chats are end-to-end encrypted and automatically seal messages 1 minute after delivery. Your handle is{' '}
+            <span className="font-medium text-sky-600 dark:text-sky-400">@{currentUser.username}</span>.
           </p>
         </div>
       </main>

@@ -153,10 +153,12 @@ export function ChatSidebar({
         {filteredChats.length === 0 && discoverableNewContacts.length === 0 ? (
           <div className="px-6 py-12 text-center space-y-2">
             <p className="text-sm font-medium text-slate-700 dark:text-slate-300">
-              No matching conversations
+              {normalizedQuery ? 'No matching conversations' : 'No contacts available yet'}
             </p>
             <p className="text-xs text-slate-500 dark:text-slate-400">
-              Try searching for another username or clear your filter.
+              {normalizedQuery
+                ? 'Try searching for another username or clear your filter.'
+                : `Share @${currentUser.username} or create another account in a second window to start an encrypted chat.`}
             </p>
           </div>
         ) : (

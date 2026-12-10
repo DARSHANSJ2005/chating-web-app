@@ -86,6 +86,56 @@ async function apiFetch<T>(
   return data;
 }
 
+type BackendMode = 'express' | 'firebase';
+let cachedBackendModePromise: Promise<BackendMode> | null = null;
+
+export async function detectBackendMode(): Promise<BackendMode> {
+  if (!cachedBackendModePromise) {
+    cachedBackendModePromise = (async () => {
+      try {
+        const res = await fetch('/api/health', { credentials: 'include' });
+        const contentType = res.headers.get('content-type') || '';
+        if (!res.ok || !contentType.includes('application/json')) {
+          return 'firebase';
+        }
+        const body = (await res.json()) as { mode?: string };
+        return body.mode === 'express' ? 'express' : 'firebase';
+      } catch {
+        return 'firebase';
+      }
+    })();
+  }
+  return cachedBackendModePromise;
+}
+
+function mapFirebaseAuthError(err: unknown): Error {
+  const code = (err as { code?: string })?.code || '';
+  switch (code) {
+    case 'auth/operation-not-allowed':
+      return new Error(
+        'Enable Email/Password sign-in in Firebase Console (Authentication → Sign-in method → Email/Password) to create username/password accounts on this host, or use Continue with Google below.'
+      );
+    case 'auth/email-already-in-use':
+      return new Error('That username is already registered. Try signing in instead.');
+    case 'auth/invalid-credential':
+    case 'auth/wrong-password':
+    case 'auth/user-not-found':
+      return new Error('Invalid username or password.');
+    case 'auth/weak-password':
+      return new Error('Password must be at least 6 characters long.');
+    case 'auth/too-many-requests':
+      return new Error('Too many sign-in attempts. Please wait a moment and try again.');
+    case 'auth/unauthorized-domain':
+      return new Error(
+        `Add "${typeof window !== 'undefined' ? window.location.hostname : 'this domain'}" under Firebase Console → Authentication → Settings → Authorized domains.`
+      );
+    case 'auth/popup-closed-by-user':
+      return new Error('Sign-in window was closed before completing authentication.');
+    default:
+      return err instanceof Error ? err : new Error('Authentication failed.');
+  }
+}
+
 export async function registerWithUsernamePassword(params: {
   username: string;
   password: string;
@@ -98,7 +148,9 @@ export async function registerWithUsernamePassword(params: {
     params.password
   );
 
-  if (params.preferFirebase) {
+  const backendMode = params.preferFirebase ? 'firebase' : await detectBackendMode();
+
+  if (backendMode === 'firebase') {
     try {
       const email = usernameToFirebaseEmail(params.username);
       const cred = await createUserWithEmailAndPassword(auth, email, params.password);
@@ -132,10 +184,7 @@ export async function registerWithUsernamePassword(params: {
         privateKeyJwk: keys.privateKeyJwk,
       };
     } catch (err) {
-      const code = (err as { code?: string }).code;
-      if (code !== 'auth/operation-not-allowed') {
-        throw err;
-      }
+      throw mapFirebaseAuthError(err);
     }
   }
 
@@ -170,16 +219,15 @@ export async function loginWithUsernamePassword(params: {
   password: string;
   preferFirebase?: boolean;
 }): Promise<AuthSession> {
-  if (params.preferFirebase) {
+  const backendMode = params.preferFirebase ? 'firebase' : await detectBackendMode();
+
+  if (backendMode === 'firebase') {
     try {
       const email = usernameToFirebaseEmail(params.username);
       const cred = await signInWithEmailAndPassword(auth, email, params.password);
       return await loadFirebaseSession(cred.user.uid, params.password);
     } catch (err) {
-      const code = (err as { code?: string }).code;
-      if (code !== 'auth/operation-not-allowed') {
-        throw err;
-      }
+      throw mapFirebaseAuthError(err);
     }
   }
 
@@ -376,12 +424,20 @@ export async function loadFirebaseSession(
 }
 
 export async function signInWithGoogleFirebase(): Promise<AuthSession> {
-  const provider = new GoogleAuthProvider();
-  const cred = await signInWithPopup(auth, provider);
-  return loadFirebaseSession(cred.user.uid);
+  try {
+    const provider = new GoogleAuthProvider();
+    const cred = await signInWithPopup(auth, provider);
+    return await loadFirebaseSession(cred.user.uid);
+  } catch (err) {
+    throw mapFirebaseAuthError(err);
+  }
 }
 
 export async function restoreServerSession(): Promise<AuthSession | null> {
+  const backendMode = await detectBackendMode();
+  if (backendMode !== 'express') {
+    return null;
+  }
   try {
     const data = await apiFetch<{
       authenticated: boolean;
@@ -734,26 +790,27 @@ export function subscribeFirebaseNotifications(
   const q = query(
     collection(db, 'usersPrivate', uid, 'notifications'),
     where('recipientId', '==', uid),
-    orderBy('createdAt', 'desc'),
     limit(50)
   );
   return onSnapshot(
     q,
     (snap) => {
-      const list: NotificationRecord[] = snap.docs.map((d) => {
-        const data = d.data();
-        return {
-          id: d.id,
-          recipientId: data.recipientId,
-          senderId: data.senderId,
-          senderName: data.senderName,
-          chatId: data.chatId,
-          kind: data.kind,
-          summary: data.summary,
-          read: Boolean(data.read),
-          createdAt: toMillis(data.createdAt),
-        };
-      });
+      const list: NotificationRecord[] = snap.docs
+        .map((d) => {
+          const data = d.data();
+          return {
+            id: d.id,
+            recipientId: data.recipientId,
+            senderId: data.senderId,
+            senderName: data.senderName,
+            chatId: data.chatId,
+            kind: data.kind,
+            summary: data.summary,
+            read: Boolean(data.read),
+            createdAt: toMillis(data.createdAt),
+          };
+        })
+        .sort((a, b) => b.createdAt - a.createdAt);
       onUpdate(list);
     },
     (error) => handleFirestoreError(error, OperationType.LIST, path)

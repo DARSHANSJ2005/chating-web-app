@@ -200,8 +200,23 @@ function CirrusWorkspace() {
           setActiveChatId(list[0].chatId);
         }
       });
+      let initialSnapshot = true;
+      const seenNotifIds = new Set<string>();
       const unsubNotifs = subscribeFirebaseNotifications(session.profile.uid, (list) => {
         setNotifications(list);
+        if (initialSnapshot) {
+          for (const n of list) seenNotifIds.add(n.id);
+          initialSnapshot = false;
+          return;
+        }
+        for (const n of list) {
+          if (!seenNotifIds.has(n.id)) {
+            seenNotifIds.add(n.id);
+            if (!n.read && n.senderId !== session.profile.uid) {
+              triggerIncomingAlert(n);
+            }
+          }
+        }
       });
       return () => {
         unsubUsers();

@@ -474,7 +474,7 @@ async function startServer() {
   app.use(express.json({ limit: '64kb' }));
 
   app.get('/api/health', (_req, res) => {
-    res.json({ ok: true, users: accountsByUid.size });
+    res.json({ ok: true, mode: 'express', users: accountsByUid.size });
   });
 
   app.post('/api/auth/register', async (req: Request, res: Response) => {
